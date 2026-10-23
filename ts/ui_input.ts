@@ -92,3 +92,43 @@ export class BikeGearingInputCheckbox {
     this.inputElement.checked = this.valueGetter();
   }
 }
+
+export class BikeGearingInputSelect {
+  selectElement: HTMLSelectElement;
+  valueSetter: (v: string) => void;
+  valueGetter: () => string;
+
+  constructor(
+    id: string,
+    valueGetter: () => string,
+    valueSetter: (v: string) => void
+  ) {
+    const selectEl = document.getElementById(id);
+    if (!selectEl || !(selectEl instanceof HTMLSelectElement)) {
+      throw new Error(`Select element with id '${id}' not found`);
+    }
+    this.selectElement = selectEl;
+    this.valueSetter = valueSetter;
+    this.valueGetter = valueGetter;
+
+    this.selectElement.addEventListener("change", (e) => {
+      const target = e.target as HTMLSelectElement;
+      this.valueSetter(target.value);
+    });
+  }
+
+  /** Fill the options (value, label) */
+  setOptions(options: [string, string][]): void {
+    this.selectElement.innerHTML = "";
+    for (const [value, label] of options) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      this.selectElement.appendChild(option);
+    }
+  }
+
+  reset(): void {
+    this.selectElement.value = this.valueGetter();
+  }
+}

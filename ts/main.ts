@@ -3,14 +3,21 @@ import BikeGearingRivetsCalculator from "./rivet_calculator.js";
 import BikeGearingComputer from "./computer.js";
 import BikeGearingDrawer from "./drawer.js";
 import BikeGearingState from "./state.js";
-import type { Ctx2D } from "./types.js";
+import type { Ctx2D, GearInfo, ModeId } from "./types.js";
+import type { DrivetrainMode } from "./modes/drivetrain_mode.js";
+import FixedGearMode from "./modes/fixed_gear_mode.js";
+import DerailleurMode from "./modes/derailleur_mode.js";
+import type { ShiftSide } from "./derailleur/derailleur_computer.js";
 
 export default class BikeGearingMain {
   canvas: HTMLCanvasElement;
   interactive: BikeGearingInteractive;
   state: BikeGearingState;
   computer: BikeGearingComputer;
+  rivetsCalculator: BikeGearingRivetsCalculator;
   drawer: BikeGearingDrawer;
+  modes: { fixed: FixedGearMode; derailleur: DerailleurMode };
+  active: DrivetrainMode;
   onReset: () => void;
   previousChrono: number = 0;
 
@@ -32,6 +39,7 @@ export default class BikeGearingMain {
     this.state = state;
 
     const rivetsCalculator = new BikeGearingRivetsCalculator(this.state);
+    this.rivetsCalculator = rivetsCalculator;
 
     this.computer = new BikeGearingComputer(this.state, rivetsCalculator);
     this.drawer = new BikeGearingDrawer(
@@ -39,14 +47,32 @@ export default class BikeGearingMain {
       ctx,
       this.state,
       rivetsCalculator,
-      this.interactive
+      this.interactive,
+      () => this.active
     );
+
+    this.modes = {
+      fixed: new FixedGearMode(
+        this.state,
+        this.computer,
+        rivetsCalculator,
+        this.drawer.cogsDrawer
+      ),
+      derailleur: new DerailleurMode(
+        this.state,
+        ctx,
+        this.drawer.cogsDrawer,
+        this.drawer
+      ),
+    };
+    this.active = this.modes[this.state.mode];
 
     this.onReset = onReset;
   }
 
   start(): void {
     this.previousChrono = 0;
+    document.body.dataset.mode = this.state.mode;
     this.resetState();
     requestAnimationFrame((chrono) => this.frame(chrono));
   }
@@ -62,10 +88,10 @@ export default class BikeGearingMain {
         dchrono = 16;
       }
       try {
-        this.computer.compute(dchrono);
+        this.active.compute(dchrono);
       } catch (e) {
         console.error("Physics computation error:", e);
-        this.computer.reset();
+        this.active.reset();
         this.state.paused = true;
       }
       this.drawer.draw();
@@ -82,8 +108,7 @@ export default class BikeGearingMain {
   }
 
   resetComputer(): void {
-    this.computer.reset();
-    this.computer.compute(0);
+    this.active.reset();
   }
 
   reset(): void {
@@ -99,8 +124,42 @@ export default class BikeGearingMain {
   }
 
   compute0(): void {
-    this.computer.moduloState();
-    this.computer.compute(0);
+    this.active.compute0();
     this.drawer.draw();
+  }
+
+  setMode(id: ModeId): void {
+    if (this.state.mode === id) {
+      return;
+    }
+    this.state.mode = id;
+    this.active = this.modes[id];
+    document.body.dataset.mode = id;
+    this.resetComputer();
+    this.interactive.reset();
+    this.onReset();
+    this.drawer.draw();
+  }
+
+  shift(side: ShiftSide, dir: number): void {
+    if (this.state.mode !== "derailleur") {
+      return;
+    }
+    this.modes.derailleur.shift(side, dir);
+    this.compute0();
+    this.onReset();
+  }
+
+  gearTable(): GearInfo[][] {
+    return this.modes.derailleur.gearTable();
+  }
+
+  shiftTo(fi: number, ri: number): void {
+    if (this.state.mode !== "derailleur") {
+      return;
+    }
+    this.modes.derailleur.shiftTo(fi, ri);
+    this.compute0();
+    this.onReset();
   }
 }

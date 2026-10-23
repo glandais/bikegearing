@@ -116,3 +116,20 @@ export interface RatioFinderInputRefs {
 
 // Canvas drawing context type alias
 export type Ctx2D = CanvasRenderingContext2D;
+
+// Drivetrain mode
+export type ModeId = "fixed" | "derailleur";
+
+// Derailleur cage solve status
+export type CageStatus = "ok" | "chainTooShort" | "chainTooLong" | "invalid";
+
+// Derailleur gear table entry
+export interface GearInfo {
+  front: number;
+  rear: number;
+  ratio: number;
+  gearInches: number;
+  developmentM: number;
+  crossChain: boolean;
+  status: CageStatus;
+}

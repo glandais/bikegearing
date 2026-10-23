@@ -5,7 +5,16 @@ import type { Ctx2D } from "./types.js";
 const aup = (70 * Math.PI) / 180;
 const am = Math.PI - (60 * Math.PI) / 180;
 
-class BikeGearingCogs {
+export interface CogsStyle {
+  /** fill color, null for no fill (default "#ddd") */
+  fill?: string | null;
+  /** stroke color (default "#000") */
+  stroke?: string;
+  /** draw teeth count label (default true) */
+  label?: boolean;
+}
+
+export class BikeGearingCogs {
   /** Number of cogs */
   n: number;
   /** Radius */
@@ -80,23 +89,27 @@ export default class BikeGearingCogsDrawer {
     ctx.restore();
   }
 
-  drawCogsInternal(cogs: BikeGearingCogs): void {
+  drawCogsInternal(cogs: BikeGearingCogs, style: CogsStyle = {}): void {
     const ctx = this.ctx;
     const debug = this.state.debug;
+    const fill = style.fill === undefined ? "#ddd" : style.fill;
+    const label = style.label === undefined ? true : style.label;
 
-    ctx.fillStyle = "#ddd";
-    ctx.strokeStyle = "#000";
+    if (fill !== null) {
+      ctx.fillStyle = fill;
+    }
+    ctx.strokeStyle = style.stroke ?? "#000";
 
     ctx.beginPath();
     for (let i = 0; i < cogs.n; i++) {
       this.drawCog(cogs, i);
     }
     ctx.stroke();
-    if (!debug) {
+    if (!debug && fill !== null) {
       ctx.fill();
     }
     ctx.closePath();
-    if (debug) {
+    if (debug && label) {
       ctx.save();
       ctx.fillStyle = "#055";
       ctx.strokeStyle = "#055";
@@ -107,7 +120,17 @@ export default class BikeGearingCogsDrawer {
       ctx.restore();
     }
 
-    this.drawCogsLabel(cogs);
+    if (label) {
+      this.drawCogsLabel(cogs);
+    }
+  }
+
+  drawCogsAt(x: number, y: number, cogs: BikeGearingCogs, style: CogsStyle = {}): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    this.drawCogsInternal(cogs, style);
+    ctx.restore();
   }
 
   drawFrontCogs(): void {

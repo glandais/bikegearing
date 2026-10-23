@@ -1,5 +1,7 @@
 import { HALF_LINK } from "./constants.js";
 import { computeSkidPatches } from "./math.js";
+import DerailleurState from "./derailleur/derailleur_state.js";
+import type { ModeId } from "./types.js";
 
 export default class BikeGearingState {
   private internalf: number = 51;
@@ -59,6 +61,12 @@ export default class BikeGearingState {
   computeLog: string = "";
   drawDuration: number = 0;
 
+  // Drivetrain mode (not reset by reset())
+  mode: ModeId = "fixed";
+
+  // Derailleur mode state
+  drv: DerailleurState = new DerailleurState();
+
   constructor() {
     this.f = 51;
     this.r = 15;
@@ -113,6 +121,8 @@ export default class BikeGearingState {
 
     this.fps = 0.0;
     this.t = 0.0;
+
+    this.drv.reset(this.cs);
   }
 
   /** Number of cogs front */

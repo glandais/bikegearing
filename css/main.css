@@ -58,6 +58,88 @@ body {
   pointer-events: auto;
 }
 
+/* Drivetrain modes */
+body[data-mode="derailleur"] .fixed-only {
+  display: none;
+}
+
+body:not([data-mode="derailleur"]) .derailleur-only {
+  display: none;
+}
+
+#derailleurControls select {
+  max-width: 150px;
+}
+
+.shift-row {
+  margin: 3px 0;
+}
+
+.shift-row button {
+  min-width: 2em;
+}
+
+#drvGearTable {
+  display: grid;
+  font-size: 11px;
+  gap: 1px;
+  margin: 4px 0;
+  width: 240px;
+}
+
+/* 28px cells do not fit 11-12 cogs in the 250px sidebar: cells share the width */
+#drvGearTable div {
+  min-width: 0;
+  font-size: 9px;
+  cursor: pointer;
+  text-align: center;
+  padding: 1px 0;
+}
+
+#drvGearTable .header {
+  cursor: default;
+  color: #666;
+}
+
+#drvGearTable .current {
+  background: #2196f3;
+  color: #fff;
+}
+
+#drvGearTable .cross {
+  background: repeating-linear-gradient(
+    45deg,
+    #eee,
+    #eee 3px,
+    #ddd 3px,
+    #ddd 6px
+  );
+}
+
+#drvGearTable .cross.current {
+  background: #2196f3;
+}
+
+#drvGearTable .short {
+  outline: 1px solid #c00;
+}
+
+#drvGearTable .slack {
+  outline: 1px dashed #c80;
+}
+
+#drvWarnings {
+  font-size: 12px;
+}
+
+.warn {
+  color: #c00;
+}
+
+.ok {
+  color: #080;
+}
+
 #main {
   height: 100%;
   width: 100%;

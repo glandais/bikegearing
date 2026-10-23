@@ -16,6 +16,12 @@
         <div id="sidebar-header-button">▲</div>
       </div>
       <div id="sidebar-content">
+        Mode :
+        <select id="mode">
+          <option value="fixed">Fixed gear</option>
+          <option value="derailleur">Derailleur</option>
+        </select>
+        <br />
         Simulation speed : <span id="simulationSpeedValue"></span>
         <br />
         <input
@@ -38,14 +44,62 @@
           id="rotationSpeed"
         />
         <br />
-        Chainring cogs : <span id="fValue"></span>
-        <br />
-        <input type="range" min="32" max="60" value="50" id="f" />
-        <br />
-        Sprocket cogs : <span id="rValue"></span>
-        <br />
-        <input type="range" min="10" max="20" value="15" id="r" />
-        <br />
+        <div class="fixed-only">
+          Chainring cogs : <span id="fValue"></span>
+          <br />
+          <input type="range" min="32" max="60" value="50" id="f" />
+          <br />
+          Sprocket cogs : <span id="rValue"></span>
+          <br />
+          <input type="range" min="10" max="20" value="15" id="r" />
+          <br />
+        </div>
+        <div class="derailleur-only" id="derailleurControls">
+          Drivetrain :
+          <select id="drvDrivetrainPreset"></select>
+          <br />
+          Chainrings :
+          <select id="drvRingsPreset"></select>
+          <br />
+          Cassette :
+          <select id="drvCassettePreset"></select>
+          <br />
+          Derailleur :
+          <select id="drvRdPreset"></select>
+          <br />
+          <div class="shift-row">
+            Front
+            <button id="drvFrontDown" title="Smaller ring (↓ / S)">◀</button>
+            <span id="drvFrontValue"></span>
+            <button id="drvFrontUp" title="Bigger ring (↑ / W)">▶</button>
+          </div>
+          <div class="shift-row">
+            Rear
+            <button id="drvRearEasier" title="Easier, bigger cog (← / A)">◀</button>
+            <span id="drvRearValue"></span>
+            <button id="drvRearHarder" title="Harder, smaller cog (→ / D)">▶</button>
+          </div>
+          <div id="drvGearTable"></div>
+          Chain links : <span id="drvChainLinksValue"></span>
+          <span id="drvChainRec"></span>
+          <button id="drvAutoChain">Auto</button>
+          <br />
+          <input type="range" min="80" max="140" step="2" value="108" id="drvChainLinks" />
+          <br />
+          Cage length (mm) : <span id="drvCageLengthValue"></span>
+          <br />
+          <input type="range" min="50" max="110" step="1" value="75" id="drvCageLength" />
+          <br />
+          B-gap (mm) : <span id="drvBGapValue"></span>
+          <br />
+          <input type="range" min="2" max="20" step="1" value="6" id="drvBGap" />
+          <br />
+          Guide angle : <span id="drvGuideAngleValue"></span>
+          <br />
+          <input type="range" min="80" max="130" step="1" value="100" id="drvGuideAngle" />
+          <br />
+          <div id="drvWarnings"></div>
+        </div>
         Chainstay length (mm) : <span id="cs1Value"></span>
         <br />
         <input type="range" min="380" max="430" step="1" value="409" id="cs1" />
@@ -54,10 +108,12 @@
         <br />
         <input type="range" min="0" max="99" step="1" value="0" id="cs2" />
         <br />
-        Chain links : <span id="clValue"></span>
-        <br />
-        <input type="range" min="86" max="110" value="100" id="cl" />
-        <br />
+        <div class="fixed-only">
+          Chain links : <span id="clValue"></span>
+          <br />
+          <input type="range" min="86" max="110" value="100" id="cl" />
+          <br />
+        </div>
         Chain wear : <span id="halfLinkChainValue"></span>
         <br />
         <input

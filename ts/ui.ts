@@ -4,9 +4,17 @@ import BikeGearingState from "./state.js";
 import {
   BikeGearingInputCheckbox,
   BikeGearingInputRange,
+  BikeGearingInputSelect,
 } from "./ui_input.js";
 import RatioFinderUi from "./ratio_finder_ui.js";
-import type { Point } from "./types.js";
+import type { GearInfo, ModeId, Point } from "./types.js";
+import {
+  CASSETTE_PRESETS,
+  CHAINRING_PRESETS,
+  DRIVETRAIN_PRESETS,
+  RD_PRESETS,
+} from "./derailleur/presets.js";
+import { requiredCapacity } from "./derailleur/gearing.js";
 
 // Forward reference for BikeGearingMain to avoid circular dependency
 interface MainInterface {
@@ -14,9 +22,16 @@ interface MainInterface {
   resetComputer(): void;
   compute0(): void;
   drawIfPaused(): void;
+  setMode(m: ModeId): void;
+  shift(s: "front" | "rear", d: number): void;
+  shiftTo(fi: number, ri: number): void;
+  gearTable(): GearInfo[][];
 }
 
-type InputType = BikeGearingInputRange | BikeGearingInputCheckbox;
+type InputType =
+  | BikeGearingInputRange
+  | BikeGearingInputCheckbox
+  | BikeGearingInputSelect;
 
 export default class BikeGearingUi {
   state: BikeGearingState;
@@ -45,6 +60,9 @@ export default class BikeGearingUi {
 
   dragStart: Point | undefined;
 
+  /** signature of the rendered derailleur gear table */
+  gearTableSignature: string = "";
+
   constructor(
     state: BikeGearingState,
     main: MainInterface,
@@ -55,6 +73,7 @@ export default class BikeGearingUi {
     this.interactive = interactive;
 
     this.initInputs();
+    this.initDerailleurInputs();
 
     this.ratioFinder = new RatioFinderUi(state, main, () => this.update());
   }
@@ -92,6 +111,12 @@ export default class BikeGearingUi {
 
     // Initialize ratio finder modal before measuring sidebar dimensions
     this.ratioFinder.init();
+    // The chainring finder is a fixed gear tool
+    document
+      .getElementById("openRatioFinder")
+      ?.parentElement?.classList.add("fixed-only");
+
+    this.initDerailleurButtons();
 
     if (this.sidebarContent && this.sidebar) {
       const sidebarContentRect = this.sidebarContent.getBoundingClientRect();
@@ -125,6 +150,7 @@ export default class BikeGearingUi {
         (v) => {
           this.state.halfLinkChain = v;
           this.main.compute0();
+          this.updateDerailleur();
         },
         (v) => 12.7 * ((100.0 + v) / 100.0),
         (v) => (100.0 * v) / 12.7 - 100
@@ -191,6 +217,7 @@ export default class BikeGearingUi {
         this.state.cs = v;
         cs2.reset();
         this.main.compute0();
+        this.updateDerailleur();
       }
     );
     cs2 = new BikeGearingInputRange(
@@ -201,6 +228,7 @@ export default class BikeGearingUi {
         this.state.cs = Math.floor(this.state.cs) + v / 100;
         cs1.reset();
         this.main.compute0();
+        this.updateDerailleur();
       }
     );
     this.inputs.push(cs1, cs2);
@@ -252,6 +280,347 @@ export default class BikeGearingUi {
 
   update(): void {
     this.inputs.forEach((input) => input.reset());
+    this.updateDerailleur();
+  }
+
+  initDerailleurInputs(): void {
+    const drv = this.state.drv;
+
+    this.inputs.push(
+      new BikeGearingInputSelect(
+        "mode",
+        () => this.state.mode,
+        (v) => this.main.setMode(v === "derailleur" ? "derailleur" : "fixed")
+      )
+    );
+
+    const applyPreset = (apply: () => void, rechain: boolean): void => {
+      apply();
+      if (rechain) {
+        drv.chainLinks = drv.recommendedChainLinks(this.state.cs);
+      }
+      this.main.resetComputer();
+      this.update();
+    };
+
+    const drivetrain = new BikeGearingInputSelect(
+      "drvDrivetrainPreset",
+      () => drv.drivetrainPresetId,
+      (v) => {
+        if (v !== "custom") {
+          applyPreset(() => drv.applyDrivetrainPreset(v), true);
+        }
+      }
+    );
+    drivetrain.setOptions([
+      ...DRIVETRAIN_PRESETS.map((p): [string, string] => [p.id, p.label]),
+      ["custom", "Custom"],
+    ]);
+    const rings = new BikeGearingInputSelect(
+      "drvRingsPreset",
+      () => drv.ringsPresetId,
+      (v) => applyPreset(() => drv.applyRings(v), true)
+    );
+    rings.setOptions(Object.keys(CHAINRING_PRESETS).map((k) => [k, k]));
+    const cassette = new BikeGearingInputSelect(
+      "drvCassettePreset",
+      () => drv.cassettePresetId,
+      (v) => applyPreset(() => drv.applyCassette(v), true)
+    );
+    cassette.setOptions(Object.keys(CASSETTE_PRESETS).map((k) => [k, k]));
+    const rd = new BikeGearingInputSelect(
+      "drvRdPreset",
+      () => drv.rdPresetId,
+      (v) => applyPreset(() => drv.applyRd(v), false)
+    );
+    rd.setOptions(
+      Object.entries(RD_PRESETS).map(([k, p]): [string, string] => [k, p.label])
+    );
+    this.inputs.push(drivetrain, rings, cassette, rd);
+
+    this.inputs.push(
+      new BikeGearingInputRange(
+        "drvChainLinks",
+        (v) => "" + v,
+        () => drv.chainLinks,
+        (v) => {
+          drv.chainLinks = 2 * Math.round(v / 2);
+          this.main.compute0();
+          this.updateDerailleur();
+        }
+      ),
+      new BikeGearingInputRange(
+        "drvCageLength",
+        (v) => v + "mm",
+        () => drv.cageLength,
+        (v) => {
+          drv.cageLength = v;
+          this.main.compute0();
+          this.updateDerailleur();
+        }
+      ),
+      new BikeGearingInputRange(
+        "drvBGap",
+        (v) => v + "mm",
+        () => drv.bGap,
+        (v) => {
+          drv.bGap = v;
+          this.main.compute0();
+          this.updateDerailleur();
+        }
+      ),
+      new BikeGearingInputRange(
+        "drvGuideAngle",
+        (v) => v + "\u00B0",
+        () => drv.guideAngleDeg,
+        (v) => {
+          drv.guideAngleDeg = v;
+          this.main.compute0();
+          this.updateDerailleur();
+        }
+      )
+    );
+  }
+
+  initDerailleurButtons(): void {
+    const bind = (id: string, action: () => void): void => {
+      document.getElementById(id)?.addEventListener("click", action);
+    };
+    bind("drvFrontDown", () => this.main.shift("front", -1));
+    bind("drvFrontUp", () => this.main.shift("front", 1));
+    bind("drvRearEasier", () => this.main.shift("rear", 1));
+    bind("drvRearHarder", () => this.main.shift("rear", -1));
+    bind("drvAutoChain", () => {
+      this.state.drv.chainLinks = this.state.drv.recommendedChainLinks(
+        this.state.cs
+      );
+      this.main.compute0();
+      this.update();
+    });
+
+    document.getElementById("drvGearTable")?.addEventListener("click", (e) => {
+      const cell = (e.target as HTMLElement).closest("[data-fi]");
+      if (cell instanceof HTMLElement) {
+        const fi = parseInt(cell.dataset.fi ?? "", 10);
+        const ri = parseInt(cell.dataset.ri ?? "", 10);
+        if (!isNaN(fi) && !isNaN(ri)) {
+          this.main.shiftTo(fi, ri);
+        }
+      }
+    });
+
+    // Arrow keys move a focused slider: release the focus on canvas use
+    document.getElementById("canvas")?.addEventListener("pointerdown", () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        active.blur();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => this.onKeyDown(e));
+    // a select keeps focus after a choice and would swallow the shift keys
+    document.addEventListener("change", (e) => {
+      if (e.target instanceof HTMLSelectElement) {
+        e.target.blur();
+      }
+    });
+  }
+
+  onKeyDown(e: KeyboardEvent): void {
+    if (this.state.mode !== "derailleur") {
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      return;
+    }
+    const target = e.target;
+    if (
+      target instanceof HTMLElement &&
+      ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)
+    ) {
+      return;
+    }
+    if (this.ratioFinder.isOpen()) {
+      return;
+    }
+    let handled = true;
+    switch (e.key) {
+      case "ArrowUp":
+      case "w":
+      case "W":
+        this.main.shift("front", 1);
+        break;
+      case "ArrowDown":
+      case "s":
+      case "S":
+        this.main.shift("front", -1);
+        break;
+      case "ArrowLeft":
+      case "a":
+      case "A":
+        this.main.shift("rear", 1);
+        break;
+      case "ArrowRight":
+      case "d":
+      case "D":
+        this.main.shift("rear", -1);
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+    }
+  }
+
+  setText(id: string, text: string): void {
+    const el = document.getElementById(id);
+    if (el) {
+      el.innerText = text;
+    }
+  }
+
+  setDisabled(id: string, disabled: boolean): void {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLButtonElement) {
+      el.disabled = disabled;
+    }
+  }
+
+  updateDerailleur(): void {
+    const state = this.state;
+    const drv = state.drv;
+    const fi = drv.frontShift ? drv.frontShift.toIndex : drv.frontIndex;
+    const ri = drv.rearShift ? drv.rearShift.toIndex : drv.rearIndex;
+    const nF = drv.chainrings.length;
+    const nR = drv.cassette.length;
+
+    this.setText("drvFrontValue", drv.chainrings[fi] + "T (" + (fi + 1) + "/" + nF + ")");
+    this.setText("drvRearValue", drv.cassette[ri] + "T (" + (ri + 1) + "/" + nR + ")");
+    this.setDisabled("drvFrontDown", fi <= 0);
+    this.setDisabled("drvFrontUp", fi >= nF - 1);
+    this.setDisabled("drvRearEasier", ri >= nR - 1);
+    this.setDisabled("drvRearHarder", ri <= 0);
+
+    const rec = drv.recommendedChainLinks(state.cs);
+    this.setText("drvChainRec", "rec. " + rec);
+
+    this.updateGearTable(fi, ri);
+    this.updateWarnings(rec);
+  }
+
+  updateGearTable(fi: number, ri: number): void {
+    const table = document.getElementById("drvGearTable");
+    if (!table) {
+      return;
+    }
+    const state = this.state;
+    const drv = state.drv;
+    const signature = [
+      drv.chainrings.join(","),
+      drv.cassette.join(","),
+      drv.chainLinks,
+      state.cs,
+      state.halfLinkChain,
+      drv.cageLength,
+      drv.bGap,
+      drv.guideAngleDeg,
+    ].join("|");
+    if (signature !== this.gearTableSignature && state.mode === "derailleur") {
+      this.gearTableSignature = signature;
+      const gears = this.main.gearTable();
+      table.innerHTML = "";
+      table.style.gridTemplateColumns =
+        "auto repeat(" + drv.cassette.length + ", 1fr)";
+      const corner = document.createElement("div");
+      corner.className = "header";
+      table.appendChild(corner);
+      for (const teeth of drv.cassette) {
+        const header = document.createElement("div");
+        header.className = "header";
+        header.innerText = "" + teeth;
+        table.appendChild(header);
+      }
+      // big ring at the top, smallest cog on the left
+      for (let f = gears.length - 1; f >= 0; f--) {
+        const header = document.createElement("div");
+        header.className = "header";
+        header.innerText = "" + drv.chainrings[f];
+        table.appendChild(header);
+        gears[f].forEach((gear, r) => {
+          const cell = document.createElement("div");
+          cell.dataset.fi = "" + f;
+          cell.dataset.ri = "" + r;
+          cell.innerText = gear.ratio.toFixed(2);
+          cell.title =
+            gear.front +
+            "x" +
+            gear.rear +
+            " \u00B7 " +
+            gear.developmentM.toFixed(2) +
+            " m \u00B7 " +
+            gear.gearInches.toFixed(1) +
+            " in";
+          if (gear.crossChain) {
+            cell.classList.add("cross");
+            cell.title += " \u00B7 cross-chain";
+          }
+          if (gear.status === "chainTooShort" || gear.status === "invalid") {
+            cell.classList.add("short");
+            cell.title += " \u00B7 chain too short";
+          } else if (gear.status === "chainTooLong") {
+            cell.classList.add("slack");
+            cell.title += " \u00B7 chain too long";
+          }
+          table.appendChild(cell);
+        });
+      }
+    }
+    table.querySelectorAll("[data-fi]").forEach((cell) => {
+      if (cell instanceof HTMLElement) {
+        cell.classList.toggle(
+          "current",
+          cell.dataset.fi === "" + fi && cell.dataset.ri === "" + ri
+        );
+      }
+    });
+  }
+
+  updateWarnings(rec: number): void {
+    const container = document.getElementById("drvWarnings");
+    if (!container) {
+      return;
+    }
+    const drv = this.state.drv;
+    const capacity = requiredCapacity(drv.chainrings, drv.cassette);
+    const maxCog = Math.max(...drv.cassette);
+    const warnings: string[] = [];
+    if (capacity > drv.ratedCapacity) {
+      warnings.push(
+        "Capacity needed " + capacity + "T > rated " + drv.ratedCapacity + "T"
+      );
+    }
+    if (maxCog > drv.ratedMaxCog) {
+      warnings.push(
+        "Max cog " + maxCog + "T > rated " + drv.ratedMaxCog + "T"
+      );
+    }
+    if (drv.chainLinks < rec) {
+      warnings.push("Chain shorter than recommended (" + drv.chainLinks + " < " + rec + ")");
+    } else if (drv.chainLinks > rec) {
+      warnings.push("Chain longer than recommended (" + drv.chainLinks + " > " + rec + ")");
+    }
+    container.innerHTML = "";
+    const lines: [string, string][] =
+      warnings.length > 0
+        ? warnings.map((w): [string, string] => ["warn", w])
+        : [["ok", "OK: capacity " + capacity + "T / " + drv.ratedCapacity + "T"]];
+    for (const [cls, text] of lines) {
+      const line = document.createElement("div");
+      line.className = cls;
+      line.innerText = text;
+      container.appendChild(line);
+    }
   }
 
   setCl(cl: number): void {

@@ -7,6 +7,7 @@ import BikeGearingState from "./state.js";
 import BikeGearingRivetsCalculator from "./rivet_calculator.js";
 import BikeGearingInteractive from "./interactive.js";
 import type { Ctx2D } from "./types.js";
+import type { DrivetrainMode } from "./modes/drivetrain_mode.js";
 
 export default class BikeGearingDrawer {
   canvas: HTMLCanvasElement;
@@ -17,13 +18,15 @@ export default class BikeGearingDrawer {
   cogsDrawer: BikeGearingCogsDrawer;
   rivetsDrawer: BikeGearingRivetsDrawer;
   wheelDrawer: BikeGearingWheelDrawer;
+  getMode: () => DrivetrainMode;
 
   constructor(
     canvas: HTMLCanvasElement,
     ctx: Ctx2D,
     state: BikeGearingState,
     rivetsCalculator: BikeGearingRivetsCalculator,
-    interactive: BikeGearingInteractive
+    interactive: BikeGearingInteractive,
+    getMode: () => DrivetrainMode
   ) {
     this.canvas = canvas;
     this.ctx = ctx;
@@ -33,6 +36,7 @@ export default class BikeGearingDrawer {
     this.cogsDrawer = new BikeGearingCogsDrawer(ctx, state);
     this.rivetsDrawer = new BikeGearingRivetsDrawer(ctx, state, this);
     this.wheelDrawer = new BikeGearingWheelDrawer(ctx, state, this);
+    this.getMode = getMode;
   }
 
   drawCircle(x: number, y: number, r: number, fill: boolean = false): void {
@@ -61,7 +65,14 @@ export default class BikeGearingDrawer {
     ctx.fillRect(x, 4, maxWidth, 17 * values.length);
     ctx.fillStyle = "#000";
     for (let i = 0; i < values.length; i++) {
-      ctx.fillText(values[i], x, 20 + 17 * i);
+      if (values[i].startsWith("!")) {
+        // warning line
+        ctx.fillStyle = "#c00";
+        ctx.fillText(values[i].substring(1), x, 20 + 17 * i);
+        ctx.fillStyle = "#000";
+      } else {
+        ctx.fillText(values[i], x, 20 + 17 * i);
+      }
     }
     ctx.restore();
   }
@@ -135,7 +146,8 @@ export default class BikeGearingDrawer {
     );
     ctx.scale(this.interactive.cameraZoom, this.interactive.cameraZoom);
 
-    const rivets = this.rivetsCalculator.getRivets();
+    const mode = this.getMode();
+    const rivets = mode.getRivets();
     let r1, r2;
     if (state.followRivet) {
       r1 = this.rivetsCalculator.getRivet(rivets, 0);
@@ -148,10 +160,13 @@ export default class BikeGearingDrawer {
     }
 
     if (state.doDrawWheel) {
-      this.wheelDrawer.drawWheel();
+      this.wheelDrawer.drawWheel(mode.wheelAngle());
     }
-    this.cogsDrawer.drawCogs();
-    this.rivetsDrawer.drawLinks(rivets);
+    mode.drawMechanics();
+    if (rivets.length > 1) {
+      this.rivetsDrawer.drawLinks(rivets);
+    }
+    mode.drawOverlay();
 
     if (state.followRivet) {
       if (r1) {
@@ -170,11 +185,10 @@ export default class BikeGearingDrawer {
 
     ctx.restore();
 
-    if (debug) {
-      this.printStateValues(this.getDebugValues());
-    } else {
-      this.printStateValues(this.getCommonValues());
-    }
+    const hud =
+      mode.getHudValues(debug) ??
+      (debug ? this.getDebugValues() : this.getCommonValues());
+    this.printStateValues(hud);
     state.drawDuration = performance.now() - start;
   }
 }

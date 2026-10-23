@@ -181,12 +181,12 @@ export default class BikeGearingWheelDrawer {
     }
   }
 
-  drawWheel(): void {
+  drawWheel(angle: number = this.state.ra): void {
     const ctx = this.ctx;
     const wheel = this.wheel;
 
     ctx.save();
-    ctx.rotate(this.state.ra);
+    ctx.rotate(angle);
 
     this.drawWheelCircle(wheel.total, "#555");
     this.drawWheelCircle(wheel.rim, "#eee");
